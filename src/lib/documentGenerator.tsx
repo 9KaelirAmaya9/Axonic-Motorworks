@@ -63,14 +63,14 @@ export class DocumentGenerator {
         try {
             // 3. Capture with html2canvas
             const canvas = await html2canvas(container, {
-                scale: 2, // 2x scale for better quality (retina-like)
-                useCORS: true, // Allow loading cross-origin images (like Supabase logos)
+                scale: 2, // 2x scale for better quality
+                useCORS: true,
                 logging: false,
                 backgroundColor: "#ffffff"
             });
 
             // 4. Generate PDF
-            const imgData = canvas.toDataURL("image/jpeg", 0.95); // JPEG is smaller than PNG
+            const imgData = canvas.toDataURL("image/jpeg", 0.95);
             const pdf = new jsPDF({
                 orientation: "portrait",
                 unit: "in",
@@ -79,13 +79,35 @@ export class DocumentGenerator {
 
             const imgProps = pdf.getImageProperties(imgData);
             const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
 
-            pdf.addImage(imgData, "JPEG", 0, 0, pdfWidth, pdfHeight);
+            let heightLeft = imgHeight;
+            let position = 0;
 
-            // If content overflows one page, handle multi-page (basic implementation)
-            // For now, we assume single page or handle scaling. 
-            // A more complex loop would check height > 11in and add pages.
+            // Add first page
+            pdf.addImage(imgData, "JPEG", 0, position, pdfWidth, imgHeight);
+            heightLeft -= pdfHeight;
+
+            // Add subsequent pages if content overflows
+            while (heightLeft > 0) {
+                position = heightLeft - imgHeight; // Negative position to shift image up
+                // Correct logic: position should be relative to top of new page
+                // actually simpler logic:
+                // position -= pdfHeight;
+                // But wait, the standard 'jspdf addImage' placement logic:
+                // If we want to show the *next* chunk, we place the image at a negative Y coordinate.
+
+                // Let's keep it simple:
+                // First page starts at 0.
+                // Second page: we want to show the part starting at 'pdfHeight'.
+                // So on page 2, we place image at -pdfHeight.
+
+                pdf.addPage();
+                position -= pdfHeight;
+                pdf.addImage(imgData, "JPEG", 0, position, pdfWidth, imgHeight);
+                heightLeft -= pdfHeight;
+            }
 
             return pdf.output("blob");
 

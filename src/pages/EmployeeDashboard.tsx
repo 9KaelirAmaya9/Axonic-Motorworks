@@ -6,7 +6,15 @@ import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, FileText, Download, LogOut, User } from "lucide-react";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Loader2, FileText, Download, LogOut, User, ChevronDown, FileCheck, FileSpreadsheet } from "lucide-react";
 import { DocumentGenerator } from "@/lib/documentGenerator";
 
 interface WorkOrder {
@@ -96,35 +104,63 @@ const EmployeeDashboard = () => {
         }
     };
 
-    const handleDownloadPDF = async (order: WorkOrder) => {
+    const handleGenerateDocument = async (order: WorkOrder, type: "vehicle-investment" | "client-services" | "contractor-agreement") => {
         try {
             toast({
-                title: "Generating PDF...",
-                description: "Please wait while we generate your agreement.",
+                title: "Generating Document...",
+                description: "Please wait while we generate your PDF.",
             });
 
-            // Prepare data for ContractorAgreement template
-            const docData = {
-                agreement_number: `CA-${order.invoice_number}`,
-                created_at: new Date().toISOString(),
-                contractor_name: order.customer_name || order.clients?.contact_name || "Contractor",
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                contractor_address: (order.clients as any)?.address,
-                contractor_phone: order.customer_phone || order.clients?.phone,
-                contractor_email: order.customer_email || order.clients?.email,
-                role: order.service_type || "Technician",
-                rate: order.labor_rate ? `$${order.labor_rate}/hr` : "$0.00",
-                start_date: new Date(order.created_at).toLocaleDateString()
-            };
+            let docData: Record<string, unknown>;
+
+            if (type === "vehicle-investment") {
+                docData = {
+                    agreement_number: `VIA-${order.invoice_number}`,
+                    created_at: new Date().toISOString(),
+                    client_name: order.customer_name || order.clients?.contact_name || "Investor",
+                    client_email: order.customer_email || order.clients?.email,
+                    vehicle_info: `${order.vehicle_year || ""} ${order.vehicle_make || ""} ${order.vehicle_model || ""}`.trim(),
+                    investment_amount: order.estimated_cost || 0,
+                    projected_return: undefined
+                };
+            } else if (type === "client-services") {
+                docData = {
+                    agreement_number: `CSA-${order.invoice_number}`,
+                    created_at: new Date().toISOString(),
+                    client_name: order.customer_name || order.clients?.contact_name || "Client",
+                    client_phone: order.customer_phone || order.clients?.phone,
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    client_address: (order.clients as any)?.address,
+                    client_email: order.customer_email || order.clients?.email,
+                    vehicle_info: `${order.vehicle_year || ""} ${order.vehicle_make || ""} ${order.vehicle_model || ""}`.trim(),
+                    vin: order.vehicle_vin,
+                    services_description: order.description || order.service_type || "Services",
+                    total_estimated_cost: order.estimated_cost || 0
+                };
+            } else {
+                // contractor-agreement
+                docData = {
+                    agreement_number: `CA-${order.invoice_number}`,
+                    created_at: new Date().toISOString(),
+                    contractor_name: order.customer_name || order.clients?.contact_name || "Contractor",
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    contractor_address: (order.clients as any)?.address,
+                    contractor_phone: order.customer_phone || order.clients?.phone,
+                    contractor_email: order.customer_email || order.clients?.email,
+                    role: order.service_type || "Technician",
+                    rate: order.labor_rate ? `$${order.labor_rate}/hr` : "$0.00",
+                    start_date: new Date(order.created_at).toLocaleDateString()
+                };
+            }
 
             // Generate PDF using DocumentGenerator
-            const pdfBlob = await DocumentGenerator.generateDocument("contractor-agreement", { data: docData });
+            const pdfBlob = await DocumentGenerator.generateDocument(type, { data: docData });
 
             // Create download link
             const url = URL.createObjectURL(pdfBlob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = `Agreement-${order.invoice_number}.pdf`;
+            link.download = `${type}-${order.invoice_number}.pdf`;
             document.body.appendChild(link);
             link.click();
 
@@ -136,7 +172,7 @@ const EmployeeDashboard = () => {
 
             toast({
                 title: "Success",
-                description: "Agreement downloaded successfully.",
+                description: "Document downloaded successfully.",
             });
 
         } catch (error) {
@@ -214,10 +250,31 @@ const EmployeeDashboard = () => {
                                                 )}
                                             </div>
 
-                                            <Button onClick={() => handleDownloadPDF(order)} size="sm" className="gap-2">
-                                                <Download className="h-4 w-4" />
-                                                Download PDF
-                                            </Button>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button variant="outline" size="sm" className="gap-2">
+                                                        <Download className="h-4 w-4" />
+                                                        Download
+                                                        <ChevronDown className="h-4 w-4" />
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                    <DropdownMenuLabel>Select Document</DropdownMenuLabel>
+                                                    <DropdownMenuSeparator />
+                                                    <DropdownMenuItem onClick={() => handleGenerateDocument(order, "contractor-agreement")}>
+                                                        <FileText className="mr-2 h-4 w-4" />
+                                                        Contractor Agreement
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem onClick={() => handleGenerateDocument(order, "client-services")}>
+                                                        <FileCheck className="mr-2 h-4 w-4" />
+                                                        Service Agreement
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuItem onClick={() => handleGenerateDocument(order, "vehicle-investment")}>
+                                                        <FileSpreadsheet className="mr-2 h-4 w-4" />
+                                                        Investment Agreement
+                                                    </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
                                         </div>
                                     ))}
                                 </div>
